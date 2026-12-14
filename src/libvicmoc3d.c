@@ -1964,7 +1964,7 @@ int find_biot_savart (float xp,float yp,int nx,int ny,
     // which rows have non-zero circulation?
     for (i=0;i<nx;i++) {
       for (j=0;j<ny;j++) {
-        if (abs(vort[i][j]) > 1.e-20) {
+        if (fabsf(vort[i][j]) > 1.e-20) {
           if (i<istart) istart=i;
           if (i+1>iend) iend=i+1;
           if (j<jstart) jstart=j;

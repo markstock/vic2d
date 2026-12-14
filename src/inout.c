@@ -289,23 +289,32 @@ int write_png (char *outfileroot, int nx, int ny,
    png_uint_32 height,width;
    png_structp png_ptr;
    png_infop info_ptr;
-   static png_byte **img;
-   static bool is_allocated = false;
-   static png_byte **imgrgb;
-   static bool rgb_is_allocated = false;
+   // these buffers are kept between calls, but callers write images of
+   //   different sizes (particle images) and depths (8 or 16 bit), so
+   //   remember the shape each was allocated for and reallocate on change
+   static png_byte **img = NULL;
+   static int img_nx = -1, img_ny = -1, img_depth = -1;
+   static png_byte **imgrgb = NULL;
+   static int rgb_nx = -1, rgb_ny = -1, rgb_depth = -1;
 
    // set specific bit depth
    if (high_depth) bit_depth = 16;
    else bit_depth = 8;
 
    // allocate the space for the special array
-   if (!is_allocated && !three_channel) {
+   if (!three_channel && (img_nx != nx || img_ny != ny || img_depth != bit_depth)) {
+      if (img != NULL) free_2d_array_pb(img);
       img = allocate_2d_array_pb(nx,ny,bit_depth);
-      is_allocated = true;
+      img_nx = nx;
+      img_ny = ny;
+      img_depth = bit_depth;
    }
-   if (!rgb_is_allocated && three_channel) {
+   if (three_channel && (rgb_nx != nx || rgb_ny != ny || rgb_depth != bit_depth)) {
+      if (imgrgb != NULL) free_2d_array_pb(imgrgb);
       imgrgb = allocate_2d_rgb_array_pb(nx,ny,bit_depth);
-      rgb_is_allocated = true;
+      rgb_nx = nx;
+      rgb_ny = ny;
+      rgb_depth = bit_depth;
    }
 
    // set the sizes in png-understandable format
@@ -839,7 +848,6 @@ int read_png (char *infile, int nx, int ny,
        } else if (overlay && darkenonly) {
          for (j=ny-1; j>=0; j--) {
            for (i=0; i<nx; i++) {
-             red[i][j] -= overlay_frac*(redmin+redrange*(1.-img[ny-1-j][3*i]/255.));
              red[i][j] -= overlay_frac*(redmin+redrange*(1.-(img[ny-1-j][6*i]*256+img[ny-1-j][6*i+1])/65535.));
              grn[i][j] -= overlay_frac*(grnmin+grnrange*(1.-(img[ny-1-j][6*i+2]*256+img[ny-1-j][6*i+3])/65535.));
              blu[i][j] -= overlay_frac*(blumin+blurange*(1.-(img[ny-1-j][6*i+4]*256+img[ny-1-j][6*i+5])/65535.));

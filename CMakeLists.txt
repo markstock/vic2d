@@ -1,7 +1,7 @@
 #
 # vic2d CMake config file
 #
-CMAKE_MINIMUM_REQUIRED ( VERSION 3.5 )
+CMAKE_MINIMUM_REQUIRED ( VERSION 3.5...3.31 )
 PROJECT ( vic2d )
 ENABLE_LANGUAGE (Fortran)
 
@@ -19,11 +19,24 @@ IF( NOT CMAKE_BUILD_TYPE )
   SET( CMAKE_BUILD_TYPE "Release" )
 ENDIF()
 
-IF (CMAKE_COMPILER_IS_GNUCXX)
+IF (CMAKE_C_COMPILER_ID STREQUAL "GNU")
   SET (CMAKE_C_FLAGS "-Wall -Wformat -std=c99")
   SET (CMAKE_C_FLAGS_DEBUG "-O0 -funroll-loops -ffast-math -g -ggdb -fbounds-check")
   SET (CMAKE_C_FLAGS_RELEASE "-O2 -funroll-loops -ffast-math -fomit-frame-pointer")
   SET (CMAKE_C_FLAGS_RELWITHDEBINFO "-O2 -funroll-loops -ffast-math -fomit-frame-pointer -g -ggdb3")
+ELSEIF (CMAKE_C_COMPILER_ID MATCHES "Clang")
+  # matches both LLVM "Clang" and Apple's "AppleClang"
+  SET (CMAKE_C_FLAGS "-Wall -Wformat -std=c99")
+  SET (CMAKE_C_FLAGS_DEBUG "-O0 -g -ggdb")
+  SET (CMAKE_C_FLAGS_RELEASE "-O3")
+  SET (CMAKE_C_FLAGS_RELWITHDEBINFO "-O3 -g -ggdb")
+ELSEIF (MSVC)
+  SET (CMAKE_C_FLAGS "/Ox")
+ENDIF ()
+
+# Fortran flags depend on the Fortran compiler, not on the C compiler
+# (on macOS the usual pair is AppleClang + Homebrew gfortran)
+IF (CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
   SET (CMAKE_Fortran_FLAGS "-Wall -ffixed-line-length-none -Wextra -fno-frontend-optimize")
   SET (CMAKE_Fortran_FLAGS_DEBUG "-O0 -funroll-loops -ffast-math -g -ggdb -fbounds-check")
   SET (CMAKE_Fortran_FLAGS_RELEASE "-O2 -funroll-loops -ffast-math -fomit-frame-pointer")
@@ -31,13 +44,6 @@ IF (CMAKE_COMPILER_IS_GNUCXX)
   IF(CMAKE_Fortran_COMPILER_VERSION VERSION_GREATER_EQUAL 10)
     SET (CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -fallow-argument-mismatch")
   ENDIF ()
-ELSEIF (CMAKE_C_COMPILER_ID STREQUAL "Clang")
-  SET (CMAKE_C_FLAGS "-Wall -Wformat -std=c99")
-  SET (CMAKE_C_FLAGS_DEBUG "-O0 -g -ggdb")
-  SET (CMAKE_C_FLAGS_RELEASE "-O3")
-  SET (CMAKE_C_FLAGS_RELWITHDEBINFO "-O3 -g -ggdb")
-ELSEIF (MSVC)
-  SET (CMAKE_C_FLAGS "/Ox")
 ENDIF ()
 
 # suppress the FindOpenMP warnings
@@ -76,14 +82,25 @@ ELSEIF ( APPLE )
   SET (PLATFORM_LIBS ${FRAMEWORK_LIBS} ${COCOA_LIBRARY} ${IOKIT_LIBRARY})
 
   # OpenMP for multithreading
+  # Apple's clang has no bundled OpenMP runtime: use Homebrew's libomp
+  # (brew install libomp), or pass -DOpenMP_ROOT=/path/to/libomp
   IF( USE_OMP )
-    FIND_PACKAGE (OpenMP REQUIRED)
-    IF (OPENMP_FOUND)
-      #MESSAGE ("OPENMP FOUND")
-      SET (CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${OpenMP_C_FLAGS}")
-      SET (CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${OpenMP_EXE_LINKER_FLAGS}")
+    IF (NOT OpenMP_ROOT AND EXISTS "/opt/homebrew/opt/libomp")
+      SET (OpenMP_ROOT "/opt/homebrew/opt/libomp")
+    ELSEIF (NOT OpenMP_ROOT AND EXISTS "/usr/local/opt/libomp")
+      SET (OpenMP_ROOT "/usr/local/opt/libomp")
     ENDIF ()
+    FIND_PACKAGE (OpenMP REQUIRED COMPONENTS C)
+    SET (CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${OpenMP_C_FLAGS}")
+    INCLUDE_DIRECTORIES (${OpenMP_C_INCLUDE_DIRS})
+    SET (OMP_LIBS OpenMP::OpenMP_C)
+  ELSE ()
+    SET (CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-unknown-pragmas")
   ENDIF()
+
+  # libpng (and zlib) from Homebrew or elsewhere: brew install libpng
+  FIND_PACKAGE (PNG REQUIRED)
+  SET( EXTERNAL_LIBS PNG::PNG ${OMP_LIBS} )
 
 ELSEIF ( UNIX )
 
@@ -110,7 +127,7 @@ ENDIF ()
 INCLUDE_DIRECTORIES ( "src" )
 ADD_DEFINITIONS (${CPREPROCDEFS})
 
-SET(HEADERSS2D "src/vicmoc.h"
+SET(HEADERS2D "src/vicmoc.h"
 			"src/libvicmoc2d.h"
 			"src/particles.h"
 			"src/inout.h"
@@ -127,7 +144,7 @@ SET(SRCS2D ${HEADERS2D}
             "src/particles.c"
             "src/inout.c" )
 
-SET(HEADERSS3D "src/vicmoc.h"
+SET(HEADERS3D "src/vicmoc.h"
 			"src/libvicmoc3d.h"
 			"src/inout.h"
 			"src/utility.h" )

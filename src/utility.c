@@ -6,9 +6,6 @@
 
 #include <stdlib.h>
 #include <stdio.h>
-//#ifdef __LINUX__
-#include <malloc.h>
-//#endif
 #include <math.h>
 
 /*

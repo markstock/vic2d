@@ -1025,20 +1025,29 @@ int find_vels_2d (int silent, int step,const int isStam,const int nx,const int n
          mud2sp_(iparm, fparm, work, &funccfx, &funccfy,
                  &funcbndyc, rhs[0], psi[0], mgopt, &ierr);
 
+         // workspace too small: mud2sp_ reports the exact size it needs in
+         //   iparm[15], so grow the work array and redo the initialization
+         if (ierr == 9) {
+            if (!silent) fprintf(stderr,"work array needs %lld, growing it from %lld\n",
+                                 (long long)iparm[15],(long long)iworksize);
+            free_1d_array_f(work);
+            iworksize = iparm[15];
+            work = allocate_1d_array_f(iworksize);
+            iparm[14] = iworksize;
+            mud2sp_(iparm, fparm, work, &funccfx, &funccfy,
+                    &funcbndyc, rhs[0], psi[0], mgopt, &ierr);
+         }
+
          // catch an error in the setup or input
          if (ierr != 0) {
             fprintf(stderr,"ERROR (mud2sp_): ierr = %d\n",ierr);
-            if (ierr == 9) fprintf(stderr,"  iparm[14] (%ld) too small, must be > %ld\n",iparm[14],iparm[15]);
+            if (ierr == 9) fprintf(stderr,"  iparm[14] (%lld) too small, must be > %lld\n",(long long)iparm[14],(long long)iparm[15]);
             if (ierr > 0) { fprintf(stderr,"Quitting.\n"); exit(0); }
          }
 
-         // read workspace requirements!
-         if (!silent) fprintf(stderr,"work array needs %ld\n",iparm[15]);
-         if (!silent) fprintf(stderr,"  we currently allocate %ld\n",iworksize);
-         if (iparm[15] > iworksize) {
-           free_1d_array_f(work);
-           work = allocate_1d_array_f(iworksize);
-         }
+         // report workspace requirements
+         if (!silent) fprintf(stderr,"work array needs %lld\n",(long long)iparm[15]);
+         if (!silent) fprintf(stderr,"  we currently allocate %lld\n",(long long)iworksize);
 
          // don't do this again
          must_initialize = false;
@@ -1099,7 +1108,7 @@ int find_vels_2d (int silent, int step,const int isStam,const int nx,const int n
       if (!silent) { fprintf(stderr,"    running mud2sp\n"); fflush(stderr); }
       mud2sp_(iparm, fparm, work, &funccfx, &funccfy,
               &funcbndyc, rhs[0], psi[0], mgopt, &ierr);
-      if (!silent) fprintf(stdout,"    mud2sp solved in %ld cycles\n",iparm[16]);
+      if (!silent) fprintf(stdout,"    mud2sp solved in %lld cycles\n",(long long)iparm[16]);
 
       // debug print the resulting streamfunctions
       //for (i=0; i<8; i++) {
@@ -1111,7 +1120,7 @@ int find_vels_2d (int silent, int step,const int isStam,const int nx,const int n
 
       // catch a runtime error (see mud2sp.d:952)
       if (ierr == -1) {
-         fprintf(stderr,"  warning (mud2sp_): error after %ld cycles is %g, desired is %g\n",iparm[12],fparm[5],fparm[4]);
+         fprintf(stderr,"  warning (mud2sp_): error after %lld cycles is %g, desired is %g\n",(long long)iparm[12],fparm[5],fparm[4]);
       } else if (ierr < 0) {
          fprintf(stderr,"  warning (mud2sp_): ierr = %d\n",ierr);
       } else if (ierr > 0) {
@@ -1552,7 +1561,7 @@ int find_biot_savart (const bool initialize,
     // which rows have non-zero circulation?
     for (int i=0;i<nx;i++) {
       for (int j=0;j<ny;j++) {
-        if (abs(vort[i][j]) > 1.e-20) {
+        if (fabsf(vort[i][j]) > 1.e-20) {
           if (i<istart) istart=i;
           if (i+1>iend) iend=i+1;
           if (j<jstart) jstart=j;
@@ -1608,7 +1617,7 @@ int find_biot_savart (const bool initialize,
     for (int i=istart;i<iend;i++) {
       xdist = i*dx - xp;
       for (int j=jstart;j<jend;j++) {
-        if (abs(vort[i][j]) > 1.e-20) {
+        if (fabsf(vort[i][j]) > 1.e-20) {
           ydist = j*dy - yp;
           distsq = xdist*xdist+ydist*ydist+dx*dy;
           vel[0] += ydist * vort[i][j] / distsq;
@@ -1636,7 +1645,7 @@ void recursive_biot_savart (const float xp, const float yp,
       float*** va, float* vel) {
 
    // don't even bother if vorticity is weak
-   if (abs(va[level][i][j]) < 1.e-20) return;
+   if (fabsf(va[level][i][j]) < 1.e-20) return;
 
    // check box-opening criterion
    const float xdist = i*dx - xp;

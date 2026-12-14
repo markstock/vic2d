@@ -1182,6 +1182,13 @@ int main(int argc,char **argv) {
       }
    }
 
+   // temporary color image, used to map temperature through the color map
+   if (print_temp && use_color_linear) {
+      c[0] = allocate_2d_array_f(nx,ny);
+      c[1] = allocate_2d_array_f(nx,ny);
+      c[2] = allocate_2d_array_f(nx,ny);
+   }
+
    // Set particles -------------------------------------------
 
    //if (use_PARTICLES && (use_color_linear || use_color_area)) {
@@ -1296,6 +1303,11 @@ int main(int argc,char **argv) {
                      fval = 0.5 + fval*(float)(cmn-1);
                      int ival = floor(fval);
                      float frem = fval - (float)ival;
+                     // the top of the range would read one past the end of the map
+                     if (ival > cmn-2) {
+                        ival = cmn-2;
+                        frem = 1.0;
+                     }
                      //mult = 1.0 - (1.0-abs(a[SF][ix][iy])) * (1.0-MIN(1.0, simtime/60.0));
                      c[0][ix][iy] = mult * ((1.0-frem)*cml[0][ival] + frem*cml[0][ival+1]);
                      c[1][ix][iy] = mult * ((1.0-frem)*cml[1][ival] + frem*cml[1][ival+1]);
@@ -1369,16 +1381,20 @@ int main(int argc,char **argv) {
       if (checkpointevery > 0 && step > 0 && step%checkpointevery == 0) {
          fprintf(stderr,"writing checkpoint files for restart...\n");
 
-         // find vort max
+         // find vort max (magnitude, so the range below is never negative)
          float wmax = 1.e-20;
          for (int i=0; i<nx; i++) {
             for (int j=0; j<ny; j++) {
-               if (fabs(a[W2][i][j]) > wmax) wmax = a[W2][i][j];
+               if (fabs(a[W2][i][j]) > wmax) wmax = fabs(a[W2][i][j]);
             }
          }
 
-         // build restart command line
-         char cline[1024] = "";
+         // build restart command line, sized for the original arguments
+         //   plus the few options appended below
+         size_t clen = 512;
+         for (int i=0; i<argc; i++) clen += strlen(argv[i]) + 1;
+         char *cline = (char*)malloc(clen);
+         cline[0] = '\0';
          strcat(cline, argv[0]);
          for (int i=1; i<argc; i++) {
             strcat(cline, " ");
@@ -1387,7 +1403,7 @@ int main(int argc,char **argv) {
 
          // write vorticity (always 16bpp to keep precision)
          sprintf(outfileroot,"restart_vort_%06d",step);
-         write_png (outfileroot,nx,ny,false,use_16bpp,
+         write_png (outfileroot,nx,ny,false,true,
                     a[W2],-wmax,2.*wmax,
                     NULL,0.0,1.0,
                     NULL,0.0,1.0);
@@ -1400,7 +1416,7 @@ int main(int argc,char **argv) {
          // write temperature
          if (use_TEMP) {
             sprintf(outfileroot,"restart_temp_%06d",step);
-            write_png (outfileroot,nx,ny,false,use_16bpp,
+            write_png (outfileroot,nx,ny,false,true,
                        a[SF],-1.0,2.0,
                        NULL,0.0,1.0,
                        NULL,0.0,1.0);
@@ -1412,7 +1428,7 @@ int main(int argc,char **argv) {
          // write color
          if (use_COLOR) {
             sprintf(outfileroot,"restart_color_%06d",step);
-            write_png (outfileroot,nx,ny,true,use_16bpp,
+            write_png (outfileroot,nx,ny,true,true,
                        a[RR],0.0,1.0,
                        a[GG],0.0,1.0,
                        a[BB],0.0,1.0);
@@ -1436,6 +1452,7 @@ int main(int argc,char **argv) {
          fprintf(outp,"%s\n", cline);
          fflush(outp);
          fclose(outp);
+         free(cline);
       }
 
       // check end conditions
@@ -1676,7 +1693,8 @@ int main(int argc,char **argv) {
             doit = false;
          }
          if (doit) {
-            #pragma omp parallel for
+            // keep this loop serial: rand() is not thread-safe, and a
+            //   parallel loop would make the result depend on thread count
             for (int ix=0; ix<nx; ix++) {
                for (int iy=0; iy<ny; iy++) {
                   a[W2][ix][iy] += factor * (rand()/(float)RAND_MAX - 0.5);
@@ -1882,7 +1900,7 @@ float compute_and_write_stats(int silent, int step, float dt, float simtime, dou
    wmax = 0.;
    for (int i=0; i<nx; i++) {
       for (int j=0; j<ny; j++) {
-         if (fabs(w[i][j]) > wmax) wmax = w[i][j];
+         if (fabs(w[i][j]) > wmax) wmax = fabs(w[i][j]);
       }
    }
 
