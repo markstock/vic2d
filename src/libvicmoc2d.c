@@ -1108,7 +1108,7 @@ int find_vels_2d (int silent, int step,const int isStam,const int nx,const int n
       if (!silent) { fprintf(stderr,"    running mud2sp\n"); fflush(stderr); }
       mud2sp_(iparm, fparm, work, &funccfx, &funccfy,
               &funcbndyc, rhs[0], psi[0], mgopt, &ierr);
-      if (!silent) fprintf(stdout,"    mud2sp solved in %ld cycles\n",iparm[16]);
+      if (!silent) fprintf(stdout,"    mud2sp solved in %lld cycles\n",(long long)iparm[16]);
 
       // debug print the resulting streamfunctions
       //for (i=0; i<8; i++) {
@@ -1120,7 +1120,7 @@ int find_vels_2d (int silent, int step,const int isStam,const int nx,const int n
 
       // catch a runtime error (see mud2sp.d:952)
       if (ierr == -1) {
-         fprintf(stderr,"  warning (mud2sp_): error after %ld cycles is %g, desired is %g\n",iparm[12],fparm[5],fparm[4]);
+         fprintf(stderr,"  warning (mud2sp_): error after %lld cycles is %g, desired is %g\n",(long long)iparm[12],fparm[5],fparm[4]);
       } else if (ierr < 0) {
          fprintf(stderr,"  warning (mud2sp_): ierr = %d\n",ierr);
       } else if (ierr > 0) {
